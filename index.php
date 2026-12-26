@@ -18,6 +18,7 @@ if (
 }
 
 require_once __DIR__ . '/src/Options.php';
+require_once __DIR__ . '/src/VisibleText.php';
 require_once __DIR__ . '/src/Indexer.php';
 require_once __DIR__ . '/src/Query.php';
 require_once __DIR__ . '/src/Search.php';
@@ -47,7 +48,7 @@ App::plugin('scottboms/contextsearch',
 	info: [
 		'homepage' => 'https://github.com/scottboms/kirby-contextsearch',
 		'license' => 'MIT',
-		'version' => '6.0.0',
+		'version' => '6.0.1',
 		'authors' => [['name' => 'Scott Boms']],
 	],
 	extends: [

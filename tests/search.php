@@ -212,4 +212,104 @@ $html = snippet('contextsearch', [
 	'options' => ['fields' => ['title']]
 ], true);
 check(str_contains($html, 'rel="prev"') && str_contains($html, 'start="2"'), 'Query and previous page from request');
+// Rich text is converted to visible text before matching and clipping.
+$rich = '<p>Ink <em>&amp; <strong>Paper</strong></em><br>by '
+	. '<a href="/private-link" title="hidden-title">O’Neil</a> &lt;proof&gt;</p>'
+	. '<style>.hidden-style { color: red }</style><script>hiddenScript()</script>';
+$setup['site']['children'] = [[
+	'slug' => 'printing',
+	'content' => [
+		'title' => 'Ink <b>Proof</b> & "Paper"',
+		'body' => $rich,
+		'story' => json_encode([['type' => 'text', 'content' => ['text' => $rich]]]),
+		'raw' => 'Before <em>Ink</em> & "Paper" **bold** (image: test) after'
+	]
+]];
+$app = new App($setup);
+$site = $app->site();
+$printing = $site->find('printing');
+$expected = '<mark>Ink &amp; Paper</mark> by O’Neil &lt;proof&gt;';
+foreach (['body' => 'writer', 'story' => 'blocks'] as $field => $type) {
+	$params = ['fields' => [$field], 'index' => [$field => $type]];
+	check($printing->searchExcerpt('Ink & Paper', $params) === $expected, "Visible text for $type");
+	$hit = $site->contextsearchDetails('Ink & Paper', $params)->results()[0];
+	check($hit->excerpt() === $expected, "Single escaping pass for $type");
+	check($hit->excerpt(['highlight' => false]) === strip_tags($expected), "Unhighlighted $type");
+	check($hit->excerpt(['length' => 3]) === '<mark>Ink &amp; Paper</mark>…', "Whole match for $type");
+	check(!$site->contextsearch('hidden', $params)->count(), "Skip attributes, styles and scripts for $type");
+	$html = snippet('contextsearch', [
+		'page' => $printing, 'site' => $site, 'query' => 'Ink & Paper', 'options' => $params
+	], true);
+	check(str_contains($html, "<p>$expected</p>"), "Snippet renders $type without double escaping");
+	check(str_contains($html, 'Ink &lt;b&gt;Proof&lt;/b&gt; &amp; &quot;Paper&quot;'), 'Escaped title');
+}
+
+// Literal markup and custom indexers must never introduce live source tags.
+$raw = $printing->searchExcerpt('Ink', ['field' => 'raw']);
+check($raw === 'Before &lt;em&gt;<mark>Ink</mark>&lt;/em&gt; &amp; &quot;Paper&quot; bold after', 'Literal HTML escaped alongside Markdown and KirbyTags');
+check($printing->searchExcerpt('Ink', ['field' => 'raw', 'length' => 5, 'ellipsis' => '<>'])
+	=== '&lt;&gt;&gt;<mark>Ink</mark>&lt;&lt;&gt;', 'Clip and escape tag fragments and ellipses');
+$literal = $site->contextsearchDetails('<b>', 'title')->results()[0];
+check($literal->titleHtml() === 'Ink <mark>&lt;b&gt;</mark>Proof&lt;/b&gt; &amp; &quot;Paper&quot;', 'Escape matched title markup');
+check($printing->searchExcerpt('proof', ['field' => 'custom', 'customIndexer' => static fn () => [
+	'custom' => '</p><img src="x">proof <em'
+]]) === '&lt;/p&gt;&lt;img src=&quot;x&quot;&gt;<mark>proof</mark> &lt;em', 'Escape unbalanced custom markup');
+
+// Search and clip the same visible text, including across Markdown and KirbyTags.
+$copy = <<<'TEXT'
+## Print & Type
+
+> **Japanese** [Typography](https://hidden.example/book) by (link: authors/alex text: Alex (Editor) class: hidden)
+- (image: hidden.jpg caption: *Woodblock* prints)
+- (video: https://hidden.example/movie)
+- (file: hidden.pdf text: Download)
+- (email: hidden@example.org text: Contact)
+TEXT;
+$setup['site']['children'] = [[
+	'slug' => 'book',
+	'content' => [
+		'title' => 'A **Japanese** [Book](https://hidden.example/)',
+		'body' => $copy,
+		'story' => json_encode([
+			['type' => 'markdown', 'content' => ['text' => $copy]],
+			['type' => 'code', 'content' => ['code' => '**literal** (image: demo.jpg)']]
+		]),
+		'inline' => 'Type `(image: demo.jpg)` here',
+		'nested' => '(image: garden.jpg caption: Go to (link: notes text: Notes))',
+		'photo' => 'See ![hidden](hidden.jpg) (image: hidden.jpg) the show.',
+		'custom' => 'Open (publication: hidden label: Annual Report) now.'
+	]
+]];
+$app = new App($setup);
+$site = $app->site();
+$book = $site->find('book');
+$term = 'Japanese Typography by Alex';
+$expected = 'Print &amp; Type <mark>Japanese Typography by Alex</mark> (Editor) Woodblock prints Download Contact';
+foreach (['body' => 'textarea', 'story' => 'blocks'] as $field => $type) {
+	$options = ['fields' => [$field], 'index' => [$field => $type]];
+	check($book->searchExcerpt($term, $options) === $expected, "Visible $type excerpt");
+	check($site->contextsearch('hidden', $options)->count() === 0, "Ignore $type URLs and metadata");
+	$hit = $site->contextsearchDetails($term, $options)->results()[0];
+	check($hit->excerpt(['length' => 10]) === '…<mark>Japanese Typography by Alex</mark>…', 'Clip after cleanup');
+	check($hit->excerpt(['highlight' => false]) === strip_tags($expected), 'Unhighlighted visible text');
+	$html = snippet('contextsearch', [
+		'page' => $book, 'site' => $site, 'query' => $term, 'options' => $options
+	], true);
+	check(str_contains($html, "<p>$expected</p>") && !str_contains($html, 'hidden.example'), 'Clean snippet');
+}
+check($book->searchExcerpt($term, ['field' => 'body']) === $expected, 'Unmapped Markdown');
+check($book->searchExcerpt('show', ['field' => 'photo']) === 'See the <mark>show</mark>.', 'Omit uncaptioned media');
+check($book->searchExcerpt('Notes', ['field' => 'nested']) === 'Go to <mark>Notes</mark>', 'Nested caption label');
+check($book->searchExcerpt('demo', ['field' => 'inline']) === 'Type (image: <mark>demo</mark>.jpg) here', 'Literal inline code');
+check($book->searchExcerpt('literal', ['field' => 'story', 'index' => ['story' => 'blocks']])
+	=== '**<mark>literal</mark>** (image: demo.jpg)', 'Literal code block');
+check($site->contextsearchDetails('Japanese Book', 'title')->results()[0]->titleHtml()
+	=== 'A <mark>Japanese Book</mark>', 'Clean highlighted title');
+Kirby\Text\KirbyTag::$types['publication'] = [
+	'attr' => ['label'],
+	'html' => static fn () => throw new RuntimeException('Tag callback executed while searching')
+];
+check($book->searchExcerpt('Annual', ['field' => 'custom']) === 'Open <mark>Annual</mark> Report now.', 'Static custom tag label');
+unset(Kirby\Text\KirbyTag::$types['publication']);
+
 echo 'ContextSearch passed on Kirby ' . App::version() . ' / PHP ' . PHP_VERSION . PHP_EOL;

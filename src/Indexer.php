@@ -50,7 +50,9 @@ final class Indexer
 				[$type, $keys] = $options['index'][$name];
 				$fields[$name] = self::extract($page->content()->get($name), $type, $keys, $options);
 			} elseif (is_scalar($value) || $value instanceof Stringable) {
-				$fields[$name] = [(string)$value];
+				$fields[$name] = [in_array($name, ['id', 'code'], true)
+					? (string)$value
+					: VisibleText::extract((string)$value)];
 			} elseif ($customIndexer !== null && $value !== null) {
 				throw new InvalidArgumentException(message: 'Indexed values must be scalar, stringable or null');
 			}
@@ -66,7 +68,7 @@ final class Indexer
 		switch ($type) {
 			case 'text':
 			case 'textarea':
-				return [(string)$field];
+				return [VisibleText::extract((string)$field)];
 			case 'writer':
 				return [self::plain((string)$field)];
 			case 'tags':
@@ -75,7 +77,7 @@ final class Indexer
 				$titles = [];
 				foreach ($field->toPages() as $page) {
 					if (self::includes($page, $options)) {
-						$titles[] = (string)$page->title();
+						$titles[] = VisibleText::extract((string)$page->title());
 					}
 				}
 				return $titles;
@@ -110,7 +112,9 @@ final class Indexer
 
 	private static function plain(string $html): string
 	{
+		// strip_tags() alone leaves script and stylesheet contents searchable.
+		$html = preg_replace('~<(script|style)(?=[\s/>]).*?(?:</\1\s*>|\z)~is', '', $html) ?? $html;
 		$html = preg_replace('~(?:</(?:p|div|li|h[1-6]|blockquote|tr|td)|<br)\b[^>]*>~i', ' ', $html) ?? $html;
-		return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		return VisibleText::extract(trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 	}
 }

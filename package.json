@@ -1,8 +1,8 @@
 {
   "name": "contextsearch",
-  "description": "A search plugin for Kirby that searches for full word combinations rather than just individual words.",
+  "description": "A custom search plugin for Kirby that searches for phrases, full word combinations with weighted ranking, contextual excerpts, and more.",
   "author": "Scott Boms <plugins@scottboms.com>",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "type": "kirby-plugin",
   "license": "MIT"
 }

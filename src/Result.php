@@ -49,7 +49,7 @@ final readonly class Result
 
 	public function titleHtml(array $options = []): string
 	{
-		$title = (string)$this->page->title();
+		$title = VisibleText::extract((string)$this->page->title());
 		$options = Options::excerpt($this->defaults, $options);
 		if (!$options['highlight'] || ($this->info['values']['title'] ?? null) !== $title) {
 			return htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

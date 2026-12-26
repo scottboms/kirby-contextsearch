@@ -109,7 +109,7 @@ These switches apply to both queries and content without changing stored values.
 
 ## Kirby Field Extraction
 
-Use `fields` to choose what is searchable and `index` to specify how to read it. Unmapped fields retain their original values, which can include serialized metadata. A per-search index replaces the global map. A custom indexer bypasses this map.
+Use `fields` to choose what is searchable and `index` to specify how to read it. Unmapped fields can still include serialized metadata. A per-search index replaces the global map. A custom indexer bypasses this map.
 
 ```php
 $results = $pages->contextsearch($query, [
@@ -247,6 +247,18 @@ For a single page, use the page method with the same search settings used for th
 ```
 
 The page method searches the page again. Prefer `$result->excerpt()` when using detailed results. Both methods return HTML with escaped content, ready to print. A missing match returns an empty string. The default source is the best matching field. The excerpt centers on the first match within the selected value and preserves original accents, case and punctuation.
+
+### Inline HTML and markup
+
+For a field containing HTML, use `'index' => ['body' => 'writer']`. ContextSearch extracts text before matching and clipping, removes script and style contents, and decodes HTML entities. For example, searching for `Ink & Paper` in `Ink <em>&amp; Paper</em>` produces `<mark>Ink &amp; Paper</mark>`. Use `blocks` or `layout` for structured fields. Code blocks retain literal code.
+
+ContextSearch removes Markdown formatting and extracts readable KirbyTag labels before matching, scoring and clipping. For example, searching for `Japanese Typography` in `**Japanese** (link: books text: Typography)` produces `<mark>Japanese Typography</mark>`. Link destinations behind labels, formatting markers and uncaptioned media do not contribute matches.
+
+Registered KirbyTags contribute their explicit `text`, `caption` or `label`. Unlabeled links, files, email addresses and telephone numbers use their literal value unless it is a page or file UUID. Search never runs tag callbacks. Dynamic content without a static label is omitted. Unregistered parenthetical expressions are left alone. Inline code and code blocks retain literal text.
+
+Plain text, unmapped fields and custom indexer values still treat raw HTML as literal text. Return unescaped text from custom indexers.
+
+Print excerpts directly inside HTML elements. Applying `esc()` again will display the highlight tags as text. Avoid passing the result through Markdown or KirbyText, or inserting it into an HTML attribute.
 
 Length is measured in Unicode characters, excluding markup and ellipses. A longer match is kept intact. Use `highlight` to turn highlighting off, `ellipsis` to change the truncation marker and `tag` to choose `mark`, `strong`, `em`, `b` or `span`.
 
