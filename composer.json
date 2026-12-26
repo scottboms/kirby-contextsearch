@@ -1,0 +1,42 @@
+{
+  "name": "scottboms/contextsearch",
+  "description": "A search plugin for Kirby that searches for full word combinations rather than just individual words.",
+  "license": "MIT",
+  "homepage": "https://github.com/scottboms/kirby-contextsearch/",
+  "type": "kirby-plugin",
+  "authors": [
+    {
+      "name": "Scott Boms",
+      "email": "plugins@scottboms.com",
+			"homepage": "https://scottboms.com"
+    }
+  ],
+  "keywords": [
+    "kirby",
+    "kirby-cms",
+    "kirby6",
+    "kirby-plugin",
+    "kirby6-plugin",
+    "search"
+  ],
+  "require": {
+    "php": "~8.3.0 || ~8.4.0 || ~8.5.0 || ~8.6.0",
+    "ext-mbstring": "*",
+    "getkirby/composer-installer": "^1.2"
+  },
+  "suggest": {
+    "ext-intl": "Enable accent-insensitive search with ignoreAccents"
+  },
+  "scripts": {
+    "test": "@php tests/search.php"
+  },
+  "config": {
+    "optimize-autoloader": true
+  },
+  "extra": {
+    "kirby": {
+      "compatible": "^6.0"
+    },
+    "installer-name": "kirby-contextsearch"
+  }
+}
